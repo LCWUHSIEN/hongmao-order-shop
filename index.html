@@ -328,8 +328,8 @@ tableMenu && (0,x.jsxs)(`div`,{id:`checkout-qr`,className:`table-authorization`,
   field(hasMachine ? `收件電話` : t ? `聯絡電話` : `手機號碼`,`phone`,{type:`tel`,maxLength:20,autoComplete:`tel`}),
 scheduled && (0,x.jsxs)(`div`,{className:`pickup-fields`,children:[
   (0,x.jsxs)(`div`,{className:`checkout-field pickup-date`,children:[
-    (0,x.jsx)(`strong`,{children:pickupLabel + `日期`}),
-    (0,x.jsx)(`p`,{children:pickupDayName}),
+    (0,x.jsx)(`strong`,{className:`pickup-date-label`,children:pickupLabel + `日期`}),
+    (0,x.jsx)(`p`,{className:`pickup-date-value`,children:pickupDayName}),
     fieldErrors.date && (0,x.jsx)(`small`,{className:`checkout-error`,children:fieldErrors.date})
   ]}),
   field(pickupLabel + `時間`,`time`,{disabled:!availableTimes.length},availableTimes),
@@ -585,7 +585,15 @@ function Qe({reload:e}){let[t,n]=(0,b.useState)(`BEFORE`),[r,i]=(0,b.useState)(`
 #checkout-date-picker{grid-column:1/-1;min-inline-size:0}
 #checkout-date{inline-size:100%;max-inline-size:100%}
 .brand-mark img{inline-size:88%;block-size:88%;object-fit:contain}
-.pickup-date p{margin:var(--space-1) 0}
+.pickup-fields{align-items:start}
+.pickup-fields > .checkout-field > label,.pickup-date-label{
+  display:block;margin:0 0 var(--space-2);font-size:var(--text-sm);font-weight:650;
+}
+.pickup-fields > .checkout-field > select{margin:0}
+.pickup-date .pickup-date-value{
+  display:flex;align-items:center;min-block-size:44px;margin:0;
+  padding-inline:var(--space-3);border:1px solid transparent;
+}
 .pickup-date summary{color:var(--color-primary-hover);cursor:pointer;min-height:44px;padding-block:var(--space-2)}
 .pickup-date summary:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
 
