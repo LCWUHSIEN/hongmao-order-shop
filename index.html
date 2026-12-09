@@ -18,6 +18,13 @@ Error generating stack: `+e.message+`
   capabilities: {retail_delivery:true}, mode:"DEMO", ai_mode:"MOCK"
 };
 const previewOrders = new Map();
+function normalizeMobile(phone) {
+  return phone.trim().replace(/[ ()-]/g, ``).replace(/^\+8869/, `09`);
+}
+const taipeiPickupDate = new Intl.DateTimeFormat(`sv-SE`, {timeZone:`Asia/Taipei`});
+function pickupDates(now) {
+  return [0,1,2].map(day => taipeiPickupDate.format(now + day * 86400000));
+}
 async function w(endpoint, payload) {
   if (endpoint === "menu") return Response.json({...previewMenu,now:new Date().toISOString(),
     actor:null});
@@ -35,7 +42,7 @@ async function w(endpoint, payload) {
   if (endpoint === "order-lookup" || endpoint.startsWith("own?")) {
     const order = endpoint === "order-lookup"
       ? [...previewOrders.values()].find(order=>order.number===payload.number.trim().toUpperCase() &&
-          order.phone && order.phone===payload.phone.trim())
+          order.phone && normalizeMobile(order.phone)===normalizeMobile(payload.phone))
       : previewOrders.get(new URLSearchParams(endpoint.split("?")[1]).get("key"));
     return order ? Response.json(order) : Response.json({
       message:"目前頁面查無這筆訂單明細。"
@@ -128,6 +135,11 @@ const checkoutNotice = mixedRetail ? `咖啡機僅供宅配，請與到店取貨
   hasMachine && !deliveryAvailable ? `咖啡機僅供宅配，目前尚未開放宅配訂單送出。` : ``;
 const scheduled = l.type === `SCHEDULED` && !hasMachine;
 const pickupLabel = f ? `取貨` : `取餐`;
+const pickupNow = Date.now();
+const pickupDays = pickupDates(pickupNow);
+const pickupDate = pickupDays.includes(l.date) ? l.date : pickupDays[0];
+const availableTimes = ie.filter(time => Date.parse(pickupDate + `T` + time + `+08:00`) >= pickupNow + 900000);
+const pickupDayName = [`今天`,`明天`,`後天`][pickupDays.indexOf(pickupDate)];
 const amount = l.items.reduce((total, item) => total + item.price * (item.quantity || 0), 0);
 const minimum = f && !hasMachine ? 1000 : 0;
 const [fieldErrors, setFieldErrors] = (0,b.useState)({});
@@ -140,11 +152,11 @@ function switchCatalog(name) {
   g(`全部`); v(``); w(``); Ce(false);
   setFieldErrors({}); setRemoved(null);
 }
-function field(label, key, props, choices) {
+function field(label, key, props, choices, choiceLabel = value => value) {
   const error = fieldErrors[key];
   const id = `checkout-` + key;
   const control = {
-    ...props, id, value: l[key], "aria-invalid": !!error,
+    ...props, id, value: key===`time` && scheduled && !availableTimes.includes(l.time) ? `` : l[key], "aria-invalid": !!error,
     "aria-describedby": error ? id + `-error` : undefined,
     onChange: event => {
       d({[key]: event.target.value});
@@ -155,7 +167,7 @@ function field(label, key, props, choices) {
     (0,x.jsx)(`label`,{htmlFor:id,children:label}),
     choices ? (0,x.jsxs)(`select`,{...control,children:[
       (0,x.jsx)(`option`,{value:``,children:`請選擇`}),
-      ...choices.map(value => (0,x.jsx)(`option`,{value,children:value},value))
+      ...choices.map(value => (0,x.jsx)(`option`,{value,children:choiceLabel(value)},value))
     ]}) : (0,x.jsx)(`input`,control),
     error && (0,x.jsx)(`small`,{id:id+`-error`,className:`checkout-error`,children:error})
   ]},key);
@@ -167,20 +179,21 @@ function validateCheckout() {
   const errors = {};
   if (!t && !payment) errors.payment = l.payment_kind===`ONLINE` ? `請選擇線上支付方式` : `請選擇付款方式`;
   if (l.type === `DINE_IN` && !qe.includes(l.table)) errors.table = `請選擇桌號`;
-  if ((l.type !== `DINE_IN` || hasMachine) && !l.alias.trim()) {
+  if ((hasMachine || (t && l.type !== `DINE_IN`)) && !l.alias.trim()) {
     errors.alias = hasMachine ? `請填寫收件人` : `請填寫顧客稱謂`;
   }
-  if ((scheduled || hasMachine) && (!/^\+?[\d ()-]{7,20}$/.test(l.phone) || l.phone.replace(/\D/g, ``).length < 7)) {
+  if (scheduled && !t && !/^09\d{8}$/.test(normalizeMobile(l.phone))) {
+    errors.phone = `請填寫有效的手機號碼，例如 0912345678`;
+  } else if ((hasMachine || (scheduled && t)) &&
+      (!/^\+?[\d ()-]{7,20}$/.test(l.phone) || l.phone.replace(/\D/g,``).length < 7)) {
     errors.phone = `請填寫有效的聯絡電話`;
   }
   if (scheduled) {
     const now = Date.now();
-    const taipeiDate = value => new Intl.DateTimeFormat(`sv-SE`,{timeZone:`Asia/Taipei`}).format(value);
-    if (!l.date || l.date < taipeiDate(now) || l.date > taipeiDate(now + 7 * 86400000)) {
-      errors.date = `請選擇今日至七日內的` + pickupLabel + `日期`;
-    }
-    if (!ie.includes(l.time)) errors.time = `請選擇` + pickupLabel + `時間`;
-    else if (l.date && !errors.date && Date.parse(l.date + `T` + l.time + `+08:00`) < now + 900000) {
+    if (!pickupDates(now).includes(pickupDate)) errors.date = `請重新選擇` + pickupLabel + `日期`;
+    if (!availableTimes.length) errors.time = `當天已無可選時段，請改選其他` + pickupLabel + `日期`;
+    else if (!ie.includes(l.time)) errors.time = `請選擇` + pickupLabel + `時間`;
+    else if (Date.parse(pickupDate + `T` + l.time + `+08:00`) < now + 900000) {
       errors.time = `請選擇至少 15 分鐘後的時段`;
     }
   }
@@ -190,7 +203,9 @@ function validateCheckout() {
   const first = Object.keys(errors)[0];
   if (first) {
     requestAnimationFrame(() => {
-      const control = document.getElementById(`checkout-` + first);
+      const datePicker = document.getElementById(`checkout-date-picker`);
+      if (first === `date` && datePicker) datePicker.open = true;
+      const control = document.getElementById(first === `time` && !availableTimes.length ? `checkout-date-toggle` : `checkout-` + first);
       control?.focus({preventScroll:true});
       control?.scrollIntoView({block:`center`});
     });
@@ -221,13 +236,14 @@ function restoreLine() {
 const saveDraft = draft => sessionStorage.setItem(o, JSON.stringify({...drafts, [draftKey]: draft}));
 let [h,g]=(0,b.useState)(`全部`),[_,v]=(0,b.useState)(``),[y,ee]=(0,b.useState)(null),[te,C]=(0,b.useState)(``),[ne,w]=(0,b.useState)(``),[re,D]=(0,b.useState)(!1),[ue,pe]=(0,b.useState)(null),[me,_e]=(0,b.useState)(``),[ve,ye]=(0,b.useState)(``),[j,xe]=(0,b.useState)(``),[Se,Ce]=(0,b.useState)(!1),we=(0,b.useRef)(!1),M=(0,b.useRef)(!1),N=A();(0,b.useEffect)(()=>{pe(null)},[i]),(0,b.useEffect)(()=>{N||Ce(!1)},[N]),(0,b.useEffect)(()=>{r&&u(e=>e.type===`SCHEDULED`?e:{...e,type:`SCHEDULED`,method:`MANUAL`})},[r]);let[Te,Ee]=(0,b.useState)(()=>Ye(s).orders),[De,Oe]=(0,b.useState)(``),[ke,Ae]=(0,b.useState)(``);(0,b.useEffect)(()=>{M.current=!0;let e=()=>Ee(Ye(s).orders),t=Ye(s);return t.legacy&&sessionStorage.setItem(s,JSON.stringify(t.orders)),window.addEventListener(Je,e),()=>{M.current=!1,window.removeEventListener(Je,e)}},[s]);function je(e,t){let n=Ye(s).orders,r=t?[...n,e]:n.filter(t=>t.key!==e.key);r.length?sessionStorage.setItem(s,JSON.stringify(r)):sessionStorage.removeItem(s),window.dispatchEvent(new Event(Je))}(0,b.useEffect)(()=>{sessionStorage.setItem(o,JSON.stringify(drafts))},[drafts,o]);async function Me(){try{C((await T(`qr`,{table:P.get(`table`)})).token),w(``)}catch(e){w(e.message)}}(0,b.useEffect)(()=>{!t&&P.has(`table`)&&Me()},[]);let Ne=f?(t?`COUNTER`:`WEB`):t?l.type===`SCHEDULED`?`PHONE`:`COUNTER`:P.has(`table`)?`QR`:P.get(`source`)===`line`?`LINE`:`WEB`,Pe=amount;function Fe(e,t){d({items:l.items.flatMap((n,r)=>r===e?t>0?[{...n,quantity:Math.min(99,t)}]:[]:[n])})}function Ie(e,t=-1){ee({p:e,index:t,row:t>=0?structuredClone(l.items[t]):{product_id:e.id,price:e.price,quantity:1,options:e.profile===`HOT`?{temperature:`熱`}:e.profile===`DRINK`?{sweetness:e.default_sweetness}:{}}})}function Le(){if(!y)return;
 if (productConflict) return;
-let e={...y.row,price:y.p.price},t=[...l.items];y.index>=0&&t.splice(y.index,1);let n=t.findIndex(t=>t.product_id===e.product_id&&t.price===e.price&&[`temperature`,`ice_level`,`sweetness`].every(n=>t.options[n]===e.options[n]));if(n>=0){let r=(t[n].quantity||0)+(e.quantity||0);if(r>99){w(`同規格商品最多 99 份`);return}t[n]={...e,quantity:r}}else t.push(e);d({items:t}),ee(null),w((y.index<0?`已加入 `:`已更新 `)+y.p.name+` ×`+e.quantity)}async function Re(){D(!0),xe(``);try{let e=await T(`ai`,{text:me});d({type:`SCHEDULED`,items:e.items.filter(item => !isRetailItem(item)),date:e.pickup_date||``,time:e.pickup_time||``,method:`AI`}),ye([...e.missing_fields,...e.ambiguities].join(`、`)||`請核對品項`),w(`草稿已填入，請逐項核對`)}catch(e){xe(e.message)}finally{D(!1)}}async function ze(){if(we.current||re||checkoutNotice||amount<minimum||!l.items.length||l.items.some(item=>isRetailItem(item)!==f)||!validateCheckout())return;we.current=!0,D(!0),setRemoved(null),w(``);let e={key:crypto.randomUUID(),source:Ne,type:hasMachine?`DELIVERY`:l.type,...(hasMachine?{address:l.address.trim()}:{}),method:Ne===`PHONE`?l.method:`MANUAL`,reviewed:!0,items:l.items,alias:l.alias,phone:l.phone,pickup:l.date+`T`+l.time,table:l.table,note:l.note,qr:te,...(!t?{payment_method:payment,payment_label:paymentLabels[payment]}:{})};je(e,!0),saveDraft(emptyDraft);try{let n=await T(`orders`,e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),M.current&&(Ce(!1),pe(n),u(emptyDraft),ye(``),_e(``))}catch(t){M.current&&t.status&&t.status<500&&t.status!==429?(je(e,!1),saveDraft(l),N&&Ce(!0)):M.current&&(u(emptyDraft),ye(``),_e(``)),M.current&&(t.code===`PRICE`&&a(),w(t.code===`PRICE`?`售價已更新，請逐項按「編輯」核對最新售價後再送出`:t.message))}finally{D(!1),we.current=!1}}async function Be(e){if(!(we.current||re)){we.current=!0,Oe(e.key),Ae(``);try{let n=await T(`orders`,e.source===`QR`&&te?{...e,qr:te}:e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),Ae(`已查核，訂單編號 `+n.number)}catch(e){Ae(e.message)}finally{Oe(``),we.current=!1}}}if(ue)return(0,x.jsxs)(`section`,{className:`confirmation`,children:[(0,x.jsx)(`div`,{className:`success-mark`,children:t?(0,x.jsx)(O,{name:`check`}):(0,x.jsx)(`img`,{src:hongmaoCat,alt:``,width:34,height:40})}),(0,x.jsx)(le,{title:`訂單明細`,description:`未傳送至店家，也未扣款。`}),(0,x.jsx)(oe,{o:ue}),(0,x.jsx)(k,{tone:`secondary`,onClick:()=>{pe(null),w(``),r&&d({type:`SCHEDULED`})},children:t?`建立另一筆訂單`:`返回菜單`})]});const productConflict = f && y && l.items.some(item => isMachine(item) !== (y.p.category === `咖啡機`));
+let e={...y.row,price:y.p.price},t=[...l.items];y.index>=0&&t.splice(y.index,1);let n=t.findIndex(t=>t.product_id===e.product_id&&t.price===e.price&&[`temperature`,`ice_level`,`sweetness`].every(n=>t.options[n]===e.options[n]));if(n>=0){let r=(t[n].quantity||0)+(e.quantity||0);if(r>99){w(`同規格商品最多 99 份`);return}t[n]={...e,quantity:r}}else t.push(e);d({items:t}),ee(null),w((y.index<0?`已加入 `:`已更新 `)+y.p.name+` ×`+e.quantity)}async function Re(){D(!0),xe(``);try{let e=await T(`ai`,{text:me});d({type:`SCHEDULED`,items:e.items.filter(item => !isRetailItem(item)),date:e.pickup_date||``,time:e.pickup_time||``,method:`AI`}),ye([...e.missing_fields,...e.ambiguities].join(`、`)||`請核對品項`),w(`草稿已填入，請逐項核對`)}catch(e){xe(e.message)}finally{D(!1)}}async function ze(){if(we.current||re||checkoutNotice||amount<minimum||!l.items.length||l.items.some(item=>isRetailItem(item)!==f)||!validateCheckout())return;we.current=!0,D(!0),setRemoved(null),w(``);let e={key:crypto.randomUUID(),source:Ne,type:hasMachine?`DELIVERY`:l.type,...(hasMachine?{address:l.address.trim()}:{}),method:Ne===`PHONE`?l.method:`MANUAL`,reviewed:!0,items:l.items,alias:hasMachine||t?l.alias:``,phone:scheduled&&!t?normalizeMobile(l.phone):l.phone,pickup:scheduled?pickupDate+`T`+l.time:``,table:!hasMachine&&l.type===`DINE_IN`?l.table:``,note:l.note,qr:te,...(!t?{payment_method:payment,payment_label:paymentLabels[payment]}:{})};je(e,!0),saveDraft(emptyDraft);try{let n=await T(`orders`,e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),M.current&&(Ce(!1),pe(n),u(emptyDraft),ye(``),_e(``))}catch(t){M.current&&t.status&&t.status<500&&t.status!==429?(je(e,!1),saveDraft(l),N&&Ce(!0)):M.current&&(u(emptyDraft),ye(``),_e(``)),M.current&&(t.code===`PRICE`&&a(),w(t.code===`PRICE`?`售價已更新，請逐項按「編輯」核對最新售價後再送出`:t.message))}finally{D(!1),we.current=!1}}async function Be(e){if(!(we.current||re)){we.current=!0,Oe(e.key),Ae(``);try{let n=await T(`orders`,e.source===`QR`&&te?{...e,qr:te}:e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),Ae(`已查核，訂單編號 `+n.number)}catch(e){Ae(e.message)}finally{Oe(``),we.current=!1}}}if(ue)return(0,x.jsxs)(`section`,{className:`confirmation`,children:[(0,x.jsx)(`div`,{className:`success-mark`,children:t?(0,x.jsx)(O,{name:`check`}):(0,x.jsx)(`img`,{src:hongmaoCat,alt:``,width:34,height:40})}),(0,x.jsx)(le,{title:`訂單明細`,description:`未傳送至店家，也未扣款。`}),(0,x.jsx)(oe,{o:ue}),(0,x.jsx)(k,{tone:`secondary`,onClick:()=>{pe(null),w(``),r&&d({type:`SCHEDULED`})},children:t?`建立另一筆訂單`:`返回菜單`})]});const productConflict = f && y && l.items.some(item => isMachine(item) !== (y.p.category === `咖啡機`));
 const browseCatalog = () => {Ce(false);requestAnimationFrame(()=>document.getElementById(`menu-catalog`)?.focus());};
 let Ve=y&&Number.isInteger(y.row.quantity)&&y.row.quantity>0&&y.row.quantity<=99&&(y.p.profile!==`DRINK`||y.row.options.temperature&&y.row.options.sweetness&&(y.row.options.temperature!==`冰`||y.row.options.ice_level)),Xe=l.items.reduce((e,t)=>e+(t.quantity||0),0),Ze=e.filter(e=>m.includes(e.category)&&(h===`全部`||h===e.category)&&e.name.includes(_)),Qe=`兩杯冰拿鐵，無糖少冰，一份提拉米蘇，下午三點半取餐。`,$e=(0,x.jsxs)(`aside`,{id:`order-cart`,tabIndex:-1,className:`panel cart`,children:[(0,x.jsxs)(`h2`,{children:[(0,x.jsxs)(`span`,{children:[(0,x.jsx)(O,{name:`bag`}),` `,cartLabel]}),(0,x.jsxs)(`small`,{children:[Xe,` 件`]})]}),N&&Se&&(0,x.jsx)(he,{children:ne}),
 retailAvailable && cartCounts[Number(!f)] > 0 && (0,x.jsx)(`button`,{disabled:re,
   type:`button`,className:`link`,onClick:()=>{switchCatalog(catalogNames[Number(!f)]);if(N)Ce(true);},
   children:`切換至`+(f?`餐飲`:`商品`)+`購物車（`+cartCounts[Number(!f)]+` 件）`
-}),!l.items.length&&(0,x.jsx)(k,{tone:`secondary`,onClick:browseCatalog,children:f?`選購咖啡機、配件與豆子`:`選擇飲品與餐點`}),
+}),!l.items.length && (N ? (0,x.jsx)(k,{tone:`secondary`,onClick:browseCatalog,children:`返回商品列表`}) :
+  (0,x.jsx)(`p`,{children:`購物車目前是空的。`})),
 removed?.draftKey === draftKey && (0,x.jsxs)(`div`,{role:`status`,className:`line`,children:[
   `已移除 ` + (e.find(product=>product.id===removed.item.product_id)?.name || `品項`),
   (0,x.jsx)(`button`,{type:`button`,className:`link`,onClick:restoreLine,children:`復原`})
@@ -241,13 +257,30 @@ Ne === `QR` && (0,x.jsxs)(x.Fragment,{children:[
   (0,x.jsxs)(`button`,{id:`checkout-qr`,className:`link`,onClick:()=>{setFieldErrors({});Me();},children:[`重新確認 `,l.table,` 桌`]}),
   fieldErrors.qr && (0,x.jsx)(`small`,{className:`checkout-error`,children:fieldErrors.qr})
 ]}),
-!(hasMachine && !deliveryAvailable) && (hasMachine || l.type !== `DINE_IN`) &&
+!(hasMachine && !deliveryAvailable) && (hasMachine || (t && l.type !== `DINE_IN`)) &&
   field(hasMachine ? `收件人` : `顧客稱謂`,`alias`,{maxLength:60,autoComplete:`name`}),
 !(hasMachine && !deliveryAvailable) && (hasMachine || scheduled) &&
-  field(hasMachine ? `收件電話` : `聯絡電話`,`phone`,{type:`tel`,maxLength:20,autoComplete:`tel`}),
+  field(hasMachine ? `收件電話` : t ? `聯絡電話` : `手機號碼`,`phone`,{type:`tel`,maxLength:20,autoComplete:`tel`}),
 scheduled && (0,x.jsxs)(`div`,{className:`pickup-fields`,children:[
-  field(pickupLabel + `日期`,`date`,{type:`date`}),
-  field(pickupLabel + `時間`,`time`,{},ie)
+  (0,x.jsxs)(`div`,{className:`checkout-field pickup-date`,children:[
+    (0,x.jsx)(`strong`,{children:pickupLabel + `日期`}),
+    (0,x.jsx)(`p`,{children:pickupDayName + ` · ` + pickupDate}),
+    (0,x.jsxs)(`details`,{id:`checkout-date-picker`,children:[
+      (0,x.jsx)(`summary`,{id:`checkout-date-toggle`,children:`改選` + pickupLabel + `日期（含今天共 3 天）`}),
+      (0,x.jsx)(`label`,{htmlFor:`checkout-date`,children:`選擇` + pickupLabel + `日期`}),
+      (0,x.jsx)(`select`,{id:`checkout-date`,value:pickupDate,onChange:event=>{
+        d({date:event.target.value,time:``});
+        setFieldErrors(current=>({...current,date:undefined,time:undefined}));
+        event.target.closest(`details`).open=false;
+        document.getElementById(`checkout-date-toggle`)?.focus();
+      },children:pickupDays.map((date,index)=>(0,x.jsx)(`option`,{
+        value:date,children:[`今天`,`明天`,`後天`][index]+` · `+date
+      },date))})
+    ]}),
+    fieldErrors.date && (0,x.jsx)(`small`,{className:`checkout-error`,children:fieldErrors.date})
+  ]}),
+  field(pickupLabel + `時間`,`time`,{disabled:!availableTimes.length},availableTimes),
+  !availableTimes.length && !fieldErrors.time && (0,x.jsx)(`small`,{className:`checkout-error`,children:`當天已無可選時段，請改選日期。`})
 ]}),
 hasMachine && deliveryAvailable &&
   field(`宅配地址`,`address`,{maxLength:200,autoComplete:`street-address`}),
@@ -416,6 +449,11 @@ f && !t && (h===`全部` || h===`咖啡豆`) && (0,x.jsxs)(`a`,{className:`coffe
  .payment-reveal,.payment-reveal .option-field{transition:none;transform:none}
 }
 .cart .checkout-payment .option-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+.pickup-date{overflow-wrap:anywhere}
+.pickup-date p{margin:var(--space-1) 0}
+.pickup-date summary{color:var(--color-primary-hover);cursor:pointer;min-height:44px;padding-block:var(--space-2)}
+.pickup-date summary:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
 </style>
   </head>
   <body>
