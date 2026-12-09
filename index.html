@@ -28,7 +28,6 @@ function pickupDates(now) {
 async function w(endpoint, payload) {
   if (endpoint === "menu") return Response.json({...previewMenu,now:new Date().toISOString(),
     actor:null});
-  if (endpoint === "qr") return Response.json({token:"preview"});
   if (endpoint === "orders" && payload) {
     if (previewOrders.has(payload.key)) return Response.json(previewOrders.get(payload.key));
     const items = payload.items.map((row,index) => ({...row,id:index,
@@ -98,6 +97,32 @@ function A(){let e=`(max-width: 767px)`,[t,n]=(0,b.useState)(()=>window.matchMed
 }
 function Xe({products:e,staff:t,mode:n,ai:r=!1,menuRevision:i=0,refresh:a,deliveryAvailable=false}){
 const tableMenu = !t && P.has(`table`);
+const [tableExpiresAt, setTableExpiresAt] = (0,b.useState)(0);
+const [tableClock, setTableClock] = (0,b.useState)(Date.now);
+(0,b.useEffect)(()=>{
+  const table = P.get(`table`);
+  if (!tableMenu || !qe.includes(table)) return;
+  const key = `coffee-table-preview-expiry-` + table;
+  // A static QR URL cannot prove a new scan. Keep the initial demo deadline across navigations.
+  let expiresAt;
+  try {
+    const saved = localStorage.getItem(key);
+    expiresAt = saved === null ? Date.now() + 15 * 60 * 1000 : Number(saved);
+    if (saved === null) localStorage.setItem(key,String(expiresAt));
+  } catch {
+    return;
+  }
+  setTableExpiresAt(Number.isFinite(expiresAt) ? expiresAt : 0);
+  const tick = () => setTableClock(Date.now());
+  tick();
+  const timer = setInterval(tick,1000);
+  document.addEventListener(`visibilitychange`,tick);
+  return ()=>{clearInterval(timer);document.removeEventListener(`visibilitychange`,tick);};
+},[tableMenu]);
+const tableAuthorized = () => tableExpiresAt > Date.now();
+const tableSecondsLeft = Math.max(0, Math.ceil((tableExpiresAt - tableClock) / 1000));
+const tableCountdown = String(Math.floor(tableSecondsLeft / 60)).padStart(2,`0`) + `:` +
+  String(tableSecondsLeft % 60).padStart(2,`0`);
 const retailAvailable = !tableMenu && !r && (t || P.get(`source`) !== `line`);
 const tableRetailCategories = Ke.filter(category=>category!==`咖啡機`);
 const productCategory = id => e.find(product => product.id === id)?.category;
@@ -209,7 +234,7 @@ function validateCheckout() {
     }
   }
   if (hasMachine && !l.address.trim()) errors.address = `請填寫宅配地址`;
-  if (l.type === `DINE_IN` && !t && !te) errors.qr = `請先重新確認桌號`;
+  if (tableMenu && !tableAuthorized()) errors.qr = `點餐授權已逾時`;
   setFieldErrors(errors);
   const first = Object.keys(errors)[0];
   if (first) {
@@ -245,9 +270,9 @@ function restoreLine() {
   setRemoved(null);
 }
 const saveDraft = draft => sessionStorage.setItem(o, JSON.stringify({...drafts, [draftKey]: draft}));
-let [h,g]=(0,b.useState)(`全部`),[_,v]=(0,b.useState)(``),[y,ee]=(0,b.useState)(null),[te,C]=(0,b.useState)(``),[ne,w]=(0,b.useState)(``),[re,D]=(0,b.useState)(!1),[ue,pe]=(0,b.useState)(null),[me,_e]=(0,b.useState)(``),[ve,ye]=(0,b.useState)(``),[j,xe]=(0,b.useState)(``),[Se,Ce]=(0,b.useState)(!1),we=(0,b.useRef)(!1),M=(0,b.useRef)(!1),N=A();(0,b.useEffect)(()=>{pe(null)},[i]),(0,b.useEffect)(()=>{N||Ce(!1)},[N]),(0,b.useEffect)(()=>{r&&u(e=>e.type===`SCHEDULED`?e:{...e,type:`SCHEDULED`,method:`MANUAL`})},[r]);let[Te,Ee]=(0,b.useState)(()=>Ye(s).orders),[De,Oe]=(0,b.useState)(``),[ke,Ae]=(0,b.useState)(``);(0,b.useEffect)(()=>{M.current=!0;let e=()=>Ee(Ye(s).orders),t=Ye(s);return t.legacy&&sessionStorage.setItem(s,JSON.stringify(t.orders)),window.addEventListener(Je,e),()=>{M.current=!1,window.removeEventListener(Je,e)}},[s]);function je(e,t){let n=Ye(s).orders,r=t?[...n,e]:n.filter(t=>t.key!==e.key);r.length?sessionStorage.setItem(s,JSON.stringify(r)):sessionStorage.removeItem(s),window.dispatchEvent(new Event(Je))}(0,b.useEffect)(()=>{sessionStorage.setItem(o,JSON.stringify(drafts))},[drafts,o]);async function Me(){try{C((await T(`qr`,{table:P.get(`table`)})).token),w(``)}catch(e){w(e.message)}}(0,b.useEffect)(()=>{!t&&P.has(`table`)&&Me()},[]);let Ne=f?(t?`COUNTER`:`WEB`):t?l.type===`SCHEDULED`?`PHONE`:`COUNTER`:P.has(`table`)?`QR`:P.get(`source`)===`line`?`LINE`:`WEB`,Pe=amount;function Fe(e,t){d({items:l.items.flatMap((n,r)=>r===e?t>0?[{...n,quantity:Math.min(99,t)}]:[]:[n])})}function Ie(e,t=-1){ee({p:e,index:t,row:t>=0?structuredClone(l.items[t]):{product_id:e.id,price:e.price,quantity:1,options:e.profile===`HOT`?{temperature:`熱`}:e.profile===`DRINK`?{sweetness:e.default_sweetness}:{}}})}function Le(){if(!y)return;
+let [h,g]=(0,b.useState)(`全部`),[_,v]=(0,b.useState)(``),[y,ee]=(0,b.useState)(null),[ne,w]=(0,b.useState)(``),[re,D]=(0,b.useState)(!1),[ue,pe]=(0,b.useState)(null),[me,_e]=(0,b.useState)(``),[ve,ye]=(0,b.useState)(``),[j,xe]=(0,b.useState)(``),[Se,Ce]=(0,b.useState)(!1),we=(0,b.useRef)(!1),M=(0,b.useRef)(!1),N=A();(0,b.useEffect)(()=>{pe(null)},[i]),(0,b.useEffect)(()=>{N||Ce(!1)},[N]),(0,b.useEffect)(()=>{r&&u(e=>e.type===`SCHEDULED`?e:{...e,type:`SCHEDULED`,method:`MANUAL`})},[r]);let[Te,Ee]=(0,b.useState)(()=>Ye(s).orders),[De,Oe]=(0,b.useState)(``),[ke,Ae]=(0,b.useState)(``);(0,b.useEffect)(()=>{M.current=!0;let e=()=>Ee(Ye(s).orders),t=Ye(s);return t.legacy&&sessionStorage.setItem(s,JSON.stringify(t.orders)),window.addEventListener(Je,e),()=>{M.current=!1,window.removeEventListener(Je,e)}},[s]);function je(e,t){let n=Ye(s).orders,r=t?[...n,e]:n.filter(t=>t.key!==e.key);r.length?sessionStorage.setItem(s,JSON.stringify(r)):sessionStorage.removeItem(s),window.dispatchEvent(new Event(Je))}(0,b.useEffect)(()=>{sessionStorage.setItem(o,JSON.stringify(drafts))},[drafts,o]);let Ne=f?(t?`COUNTER`:`WEB`):t?l.type===`SCHEDULED`?`PHONE`:`COUNTER`:P.has(`table`)?`QR`:P.get(`source`)===`line`?`LINE`:`WEB`,Pe=amount;function Fe(e,t){d({items:l.items.flatMap((n,r)=>r===e?t>0?[{...n,quantity:Math.min(99,t)}]:[]:[n])})}function Ie(e,t=-1){ee({p:e,index:t,row:t>=0?structuredClone(l.items[t]):{product_id:e.id,price:e.price,quantity:1,options:e.profile===`HOT`?{temperature:`熱`}:e.profile===`DRINK`?{sweetness:e.default_sweetness}:{}}})}function Le(){if(!y)return;
 if (productConflict) return;
-let e={...y.row,price:y.p.price},t=[...l.items];y.index>=0&&t.splice(y.index,1);let n=t.findIndex(t=>t.product_id===e.product_id&&t.price===e.price&&[`temperature`,`ice_level`,`sweetness`].every(n=>t.options[n]===e.options[n]));if(n>=0){let r=(t[n].quantity||0)+(e.quantity||0);if(r>99){w(`同規格商品最多 99 份`);return}t[n]={...e,quantity:r}}else t.push(e);d({items:t}),ee(null),w((y.index<0?`已加入 `:`已更新 `)+y.p.name+` ×`+e.quantity)}async function Re(){D(!0),xe(``);try{let e=await T(`ai`,{text:me});d({type:`SCHEDULED`,items:e.items.filter(item => !isRetailItem(item)),date:e.pickup_date||``,time:e.pickup_time||``,method:`AI`}),ye([...e.missing_fields,...e.ambiguities].join(`、`)||`請核對品項`),w(`草稿已填入，請逐項核對`)}catch(e){xe(e.message)}finally{D(!1)}}async function ze(){if(we.current||re||checkoutNotice||amount<minimum||!l.items.length||l.items.some(item=>tableMenu ? !isTableItem(item) : isRetailItem(item)!==f)||!validateCheckout())return;we.current=!0,D(!0),setRemoved(null),w(``);let e={key:crypto.randomUUID(),source:Ne,type:hasMachine?`DELIVERY`:l.type,...(hasMachine?{address:l.address.trim()}:{}),method:Ne===`PHONE`?l.method:`MANUAL`,reviewed:!0,items:l.items,alias:hasMachine||t?l.alias:``,phone:scheduled&&!t?normalizeMobile(l.phone):l.phone,pickup:scheduled?pickupDate+`T`+l.time:``,table:!hasMachine&&l.type===`DINE_IN`?l.table:``,note:l.note,qr:te,...(!t?{payment_method:payment,payment_label:paymentLabels[payment]}:{})};je(e,!0),saveDraft(emptyDraft);try{let n=await T(`orders`,e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),M.current&&(Ce(!1),pe(n),u(emptyDraft),ye(``),_e(``))}catch(t){M.current&&t.status&&t.status<500&&t.status!==429?(je(e,!1),saveDraft(l),N&&Ce(!0)):M.current&&(u(emptyDraft),ye(``),_e(``)),M.current&&(t.code===`PRICE`&&a(),w(t.code===`PRICE`?`售價已更新，請逐項按「編輯」核對最新售價後再送出`:t.message))}finally{D(!1),we.current=!1}}async function Be(e){if(!(we.current||re)){we.current=!0,Oe(e.key),Ae(``);try{let n=await T(`orders`,e.source===`QR`&&te?{...e,qr:te}:e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),Ae(`已查核，訂單編號 `+n.number)}catch(e){Ae(e.message)}finally{Oe(``),we.current=!1}}}if(ue)return(0,x.jsxs)(`section`,{className:`confirmation`,children:[(0,x.jsx)(`div`,{className:`success-mark`,children:t?(0,x.jsx)(O,{name:`check`}):(0,x.jsx)(`img`,{src:hongmaoCat,alt:``,width:34,height:40})}),(0,x.jsx)(le,{title:`訂單明細`,description:`未傳送至店家，也未扣款。`}),(0,x.jsx)(oe,{o:ue}),(0,x.jsx)(k,{tone:`secondary`,onClick:()=>{pe(null),w(``),r&&d({type:`SCHEDULED`})},children:t?`建立另一筆訂單`:`返回菜單`})]});const productConflict = f && y && l.items.some(item => isMachine(item) !== (y.p.category === `咖啡機`));
+let e={...y.row,price:y.p.price},t=[...l.items];y.index>=0&&t.splice(y.index,1);let n=t.findIndex(t=>t.product_id===e.product_id&&t.price===e.price&&[`temperature`,`ice_level`,`sweetness`].every(n=>t.options[n]===e.options[n]));if(n>=0){let r=(t[n].quantity||0)+(e.quantity||0);if(r>99){w(`同規格商品最多 99 份`);return}t[n]={...e,quantity:r}}else t.push(e);d({items:t}),ee(null),w((y.index<0?`已加入 `:`已更新 `)+y.p.name+` ×`+e.quantity)}async function Re(){D(!0),xe(``);try{let e=await T(`ai`,{text:me});d({type:`SCHEDULED`,items:e.items.filter(item => !isRetailItem(item)),date:e.pickup_date||``,time:e.pickup_time||``,method:`AI`}),ye([...e.missing_fields,...e.ambiguities].join(`、`)||`請核對品項`),w(`草稿已填入，請逐項核對`)}catch(e){xe(e.message)}finally{D(!1)}}async function ze(){if(we.current||re||checkoutNotice||amount<minimum||!l.items.length||l.items.some(item=>tableMenu ? !isTableItem(item) : isRetailItem(item)!==f)||!validateCheckout())return;we.current=!0,D(!0),setRemoved(null),w(``);let e={key:crypto.randomUUID(),source:Ne,type:hasMachine?`DELIVERY`:l.type,...(hasMachine?{address:l.address.trim()}:{}),method:Ne===`PHONE`?l.method:`MANUAL`,reviewed:!0,items:l.items,alias:hasMachine||t?l.alias:``,phone:scheduled&&!t?normalizeMobile(l.phone):l.phone,pickup:scheduled?pickupDate+`T`+l.time:``,table:!hasMachine&&l.type===`DINE_IN`?l.table:``,note:l.note,...(!t?{payment_method:payment,payment_label:paymentLabels[payment]}:{})};je(e,!0),saveDraft(emptyDraft);try{let n=await T(`orders`,e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),M.current&&(Ce(!1),pe(n),u(emptyDraft),ye(``),_e(``))}catch(t){M.current&&t.status&&t.status<500&&t.status!==429?(je(e,!1),saveDraft(l),N&&Ce(!0)):M.current&&(u(emptyDraft),ye(``),_e(``)),M.current&&(t.code===`PRICE`&&a(),w(t.code===`PRICE`?`售價已更新，請逐項按「編輯」核對最新售價後再送出`:t.message))}finally{D(!1),we.current=!1}}async function Be(e){if(!(we.current||re||e.source===`QR`&&!tableAuthorized())){we.current=!0,Oe(e.key),Ae(``);try{let n=await T(`orders`,e);t||localStorage.setItem(`coffee-last`,e.key),je(e,!1),Ae(`已查核，訂單編號 `+n.number)}catch(e){Ae(e.message)}finally{Oe(``),we.current=!1}}}if(ue)return(0,x.jsxs)(`section`,{className:`confirmation`,children:[(0,x.jsx)(`div`,{className:`success-mark`,children:t?(0,x.jsx)(O,{name:`check`}):(0,x.jsx)(`img`,{src:hongmaoCat,alt:``,width:34,height:40})}),(0,x.jsx)(le,{title:`訂單明細`,description:`未傳送至店家，也未扣款。`}),(0,x.jsx)(oe,{o:ue}),(0,x.jsx)(k,{tone:`secondary`,onClick:()=>{pe(null),w(``),r&&d({type:`SCHEDULED`})},children:t?`建立另一筆訂單`:`返回菜單`})]});const productConflict = f && y && l.items.some(item => isMachine(item) !== (y.p.category === `咖啡機`));
 const browseCatalog = () => {Ce(false);requestAnimationFrame(()=>document.getElementById(`menu-catalog`)?.focus());};
 let Ve=y&&Number.isInteger(y.row.quantity)&&y.row.quantity>0&&y.row.quantity<=99&&(y.p.profile!==`DRINK`||y.row.options.temperature&&y.row.options.sweetness&&(y.row.options.temperature!==`冰`||y.row.options.ice_level)),Xe=l.items.reduce((e,t)=>e+(t.quantity||0),0),Ze=e.filter(e=>m.includes(e.category)&&(h===`全部`||h===e.category)&&e.name.includes(_)),Qe=`兩杯冰拿鐵，無糖少冰，一份提拉米蘇，下午三點半取餐。`,$e=(0,x.jsxs)(`aside`,{id:`order-cart`,tabIndex:-1,className:`panel cart`,children:[(0,x.jsxs)(`h2`,{children:[(0,x.jsxs)(`span`,{children:[(0,x.jsx)(O,{name:`bag`}),` `,cartLabel]}),(0,x.jsxs)(`small`,{children:[Xe,` 件`]})]}),N&&Se&&(0,x.jsx)(he,{children:ne}),
 retailAvailable && cartCounts[Number(!f)] > 0 && (0,x.jsx)(`button`,{disabled:re,
@@ -264,9 +289,11 @@ removed?.draftKey === draftKey && (0,x.jsxs)(`div`,{role:`status`,className:`lin
 }),
 f && (0,x.jsx)(`p`,{children:retailLabel}),
 t && l.type === `DINE_IN` && field(`桌號`,`table`,{},qe),
-Ne === `QR` && (0,x.jsxs)(x.Fragment,{children:[
-  (0,x.jsxs)(`button`,{id:`checkout-qr`,className:`link`,onClick:()=>{setFieldErrors({});Me();},children:[`重新確認 `,l.table,` 桌`]}),
-  fieldErrors.qr && (0,x.jsx)(`small`,{className:`checkout-error`,children:fieldErrors.qr})
+tableMenu && (0,x.jsxs)(`div`,{id:`checkout-qr`,className:`table-authorization`,tabIndex:-1,children:[
+  tableSecondsLeft > 0
+    ? (0,x.jsxs)(`p`,{children:[`點餐授權剩餘 `,(0,x.jsx)(`strong`,{role:`timer`,children:tableCountdown})]})
+    : (0,x.jsx)(`p`,{role:`status`,children:!qe.includes(l.table) ? `桌號無效，請掃描桌上的 QR Code。` :
+      tableExpiresAt ? `點餐授權已逾時，購物車已保留。此預覽尚未連接掃碼續期服務。` : `無法取得點餐授權。`})
 ]}),
 !(hasMachine && !deliveryAvailable) && (hasMachine || (t && l.type !== `DINE_IN`)) &&
   field(hasMachine ? `收件人` : `顧客稱謂`,`alias`,{maxLength:60,autoComplete:`name`}),
@@ -318,7 +345,7 @@ checkoutNotice&&(0,x.jsx)(`p`,{role:`status`,children:checkoutNotice}),
     }),
     (0,x.jsx)(`small`,{children:`僅記錄付款選擇，不會扣款或通知店家。`}),
     fieldErrors.payment && (0,x.jsx)(`small`,{role:`alert`,className:`checkout-error`,children:fieldErrors.payment})
-  ]}),!hasMachine&&(0,x.jsxs)(`label`,{children:[`整筆備註（選填）`,(0,x.jsx)(`textarea`,{maxLength:500,rows:2,value:l.note,onChange:e=>d({note:e.target.value})})]}),(0,x.jsxs)(`div`,{className:`line total`,children:[(0,x.jsx)(`b`,{children:`合計`}),(0,x.jsx)(`b`,{children:E(Pe)})]}),(0,x.jsx)(`button`,{className:`wide`,disabled:re||!!checkoutNotice||!l.items.length||amount<minimum,onClick:ze,children:re?`送出中…`:hasMachine?`送出宅配申請`:`送出訂單`})]});return(0,x.jsxs)(x.Fragment,{children:[t?(0,x.jsx)(le,{title:r?`AI 電話訂單`:`新增訂單`,description:r?`輸入電話內容，整理草稿後由店員核對送出。`:`選擇用餐方式與品項，再核對訂單。`}):(0,x.jsx)(`h1`,{className:`sr-only`,children:`烘貓菜單`}),(0,x.jsx)(he,{children:!(N&&Se)&&ne}),Te.length>0&&(0,x.jsxs)(`details`,{className:`panel order-mode`,children:[(0,x.jsxs)(`summary`,{children:[t?`待查核訂單（`:`待確認的訂單（`,Te.length,` 筆）`]}),(0,x.jsx)(`p`,{children:t?`可以繼續建立新訂單。查核舊單時會使用原本的識別碼。`:`如果上次送單後沒有看到訂單編號，可在這裡確認結果。`}),Te.map(t=>(0,x.jsxs)(`div`,{className:`line cartrow`,children:[(0,x.jsxs)(`span`,{children:[S[t.type],` · `,t.items.map(t=>e.find(e=>e.id===t.product_id)?.name||t.product_id).join(`、`)]}),(0,x.jsx)(k,{busy:De===t.key,disabled:re||!!De,onClick:()=>Be(t),children:t?`查核送單結果`:`確認送單結果`})]},t.key))]}),(0,x.jsx)(he,{children:ke}),(0,x.jsxs)(`div`,{className:`workspace`,children:[(0,x.jsxs)(`div`,{className:`product-area`,children:[(retailAvailable||tableMenu)&&(0,x.jsx)(`nav`,{className:`tabs catalog-tabs`,"aria-label":`商品分頁`,children:catalogNames.map((name,index)=>(0,x.jsxs)(`button`,{
+  ]}),!hasMachine&&(0,x.jsxs)(`label`,{children:[`整筆備註（選填）`,(0,x.jsx)(`textarea`,{maxLength:500,rows:2,value:l.note,onChange:e=>d({note:e.target.value})})]}),(0,x.jsxs)(`div`,{className:`line total`,children:[(0,x.jsx)(`b`,{children:`合計`}),(0,x.jsx)(`b`,{children:E(Pe)})]}),(0,x.jsx)(`button`,{className:`wide`,disabled:re||!!checkoutNotice||!l.items.length||amount<minimum||(tableMenu&&!tableSecondsLeft),onClick:ze,children:re?`送出中…`:hasMachine?`送出宅配申請`:`送出訂單`})]});return(0,x.jsxs)(x.Fragment,{children:[t?(0,x.jsx)(le,{title:r?`AI 電話訂單`:`新增訂單`,description:r?`輸入電話內容，整理草稿後由店員核對送出。`:`選擇用餐方式與品項，再核對訂單。`}):(0,x.jsx)(`h1`,{className:`sr-only`,children:`烘貓菜單`}),(0,x.jsx)(he,{children:!(N&&Se)&&ne}),Te.length>0&&(0,x.jsxs)(`details`,{className:`panel order-mode`,children:[(0,x.jsxs)(`summary`,{children:[t?`待查核訂單（`:`待確認的訂單（`,Te.length,` 筆）`]}),(0,x.jsx)(`p`,{children:t?`可以繼續建立新訂單。查核舊單時會使用原本的識別碼。`:`如果上次送單後沒有看到訂單編號，可在這裡確認結果。`}),Te.map(t=>(0,x.jsxs)(`div`,{className:`line cartrow`,children:[(0,x.jsxs)(`span`,{children:[S[t.type],` · `,t.items.map(t=>e.find(e=>e.id===t.product_id)?.name||t.product_id).join(`、`)]}),(0,x.jsx)(k,{busy:De===t.key,disabled:re||!!De||(t.source===`QR`&&!tableSecondsLeft),onClick:()=>Be(t),children:t?`查核送單結果`:`確認送單結果`})]},t.key))]}),(0,x.jsx)(he,{children:ke}),(0,x.jsxs)(`div`,{className:`workspace`,children:[(0,x.jsxs)(`div`,{className:`product-area`,children:[(retailAvailable||tableMenu)&&(0,x.jsx)(`nav`,{className:`tabs catalog-tabs`,"aria-label":`商品分頁`,children:catalogNames.map((name,index)=>(0,x.jsxs)(`button`,{
   type:`button`,disabled:re,"aria-pressed":Number(tableMenu ? retailTab : f)===index,onClick:()=>switchCatalog(name),
   children:[name,cartCounts[index]>0 && (0,x.jsx)(`span`,{className:`catalog-count`,children:` `+cartCounts[index]})]
 },name))}),r?(0,x.jsxs)(`section`,{className:`panel order-mode`,children:[r&&(0,x.jsxs)(`div`,{className:`ai-panel`,children:[(0,x.jsxs)(`div`,{className:`ai-title`,children:[(0,x.jsx)(O,{name:`phone`}),(0,x.jsxs)(`div`,{children:[(0,x.jsx)(`h2`,{children:`整理電話內容`}),(0,x.jsxs)(`small`,{children:[n===`LIVE_INTEGRATION`?`模型服務`:`規則模擬`,` · 預約外帶`]})]})]}),(0,x.jsxs)(`ol`,{className:`ai-steps`,children:[(0,x.jsx)(`li`,{"aria-current":ve?void 0:`step`,children:`輸入內容`}),(0,x.jsx)(`li`,{"aria-current":ve?`step`:void 0,children:`修正草稿`}),(0,x.jsx)(`li`,{children:`核對送出`})]}),(0,x.jsxs)(`label`,{children:[`電話內容`,(0,x.jsx)(`textarea`,{rows:5,value:me,onChange:e=>_e(e.target.value),placeholder:Qe})]}),(0,x.jsxs)(`details`,{className:`sample`,children:[(0,x.jsx)(`summary`,{children:`查看範例`}),(0,x.jsx)(`p`,{children:Qe}),(0,x.jsx)(k,{type:`button`,tone:`secondary`,onClick:()=>_e(Qe),children:`帶入範例`})]}),(0,x.jsx)(k,{busy:re,disabled:!me.trim(),onClick:Re,children:re?`整理中…`:`整理並取代草稿品項`}),j&&(0,x.jsxs)(`p`,{className:`error-state`,role:`alert`,children:[j,`。可直接在下方手動選擇品項。`]}),ve&&(0,x.jsxs)(`div`,{className:`draft-notice`,children:[(0,x.jsx)(`strong`,{children:`待核對的草稿`}),(0,x.jsx)(`p`,{children:ve}),(0,x.jsx)(`p`,{children:`請在購物車確認品項、規格與取餐時間，並補齊稱謂和電話。`})]})]})]}) : !t&&!f&&Ne===`QR`&&(0,x.jsxs)(`div`,{className:`fulfilment`,children:[(0,x.jsx)(O,{name:`qr`}),(0,x.jsxs)(`div`,{children:[(0,x.jsx)(`strong`,{children:S[l.type]}),(0,x.jsx)(`small`,{children:l.table+` 桌`})]})]}),(0,x.jsxs)(`div`,{className:`catalog-heading`,children:(0,x.jsx)(`h2`,{id:`menu-catalog`,tabIndex:-1,children:`商品分類`})}),(0,x.jsx)(We,{label:`商品分類`,values:[`全部`,...m],selected:h,onSelect:g}),
@@ -517,6 +544,8 @@ function Qe({reload:e}){let[t,n]=(0,b.useState)(`BEFORE`),[r,i]=(0,b.useState)(`
 .pickup-date p{margin:var(--space-1) 0}
 .pickup-date summary{color:var(--color-primary-hover);cursor:pointer;min-height:44px;padding-block:var(--space-2)}
 .pickup-date summary:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+
+.table-authorization strong{font-variant-numeric:tabular-nums}
 </style>
   </head>
   <body>
