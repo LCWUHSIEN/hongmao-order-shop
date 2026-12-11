@@ -341,7 +341,18 @@ function restoreLine() {
   setRemoved(null);
 }
 const saveDraft = draft => sessionStorage.setItem(o, JSON.stringify({...drafts, [draftKey]: draft}));
-let [h,g]=(0,b.useState)(`全部`),[_,v]=(0,b.useState)(``),[y,ee]=(0,b.useState)(null),[ne,w]=(0,b.useState)(``),[re,D]=(0,b.useState)(!1),[ue,pe]=(0,b.useState)(null),[me,_e]=(0,b.useState)(``),[ve,ye]=(0,b.useState)(``),[j,xe]=(0,b.useState)(``),[Se,Ce]=(0,b.useState)(!1),we=(0,b.useRef)(!1),M=(0,b.useRef)(!1),N=A();(0,b.useEffect)(()=>{pe(null)},[i]),(0,b.useEffect)(()=>{N||Ce(!1)},[N]),(0,b.useEffect)(()=>{r&&u(e=>e.type===`SCHEDULED`?e:{...e,type:`SCHEDULED`,method:`MANUAL`})},[r]);let[Te,Ee]=(0,b.useState)(()=>Ye(s).orders),[De,Oe]=(0,b.useState)(``),[ke,Ae]=(0,b.useState)(``);(0,b.useEffect)(()=>{M.current=!0;let e=()=>Ee(Ye(s).orders),t=Ye(s);return t.legacy&&sessionStorage.setItem(s,JSON.stringify(t.orders)),window.addEventListener(Je,e),()=>{M.current=!1,window.removeEventListener(Je,e)}},[s]);function je(e,t){let n=Ye(s).orders,r=t?[...n,e]:n.filter(t=>t.key!==e.key);r.length?sessionStorage.setItem(s,JSON.stringify(r)):sessionStorage.removeItem(s),window.dispatchEvent(new Event(Je))}(0,b.useEffect)(()=>{sessionStorage.setItem(o,JSON.stringify(drafts))},[drafts,o]);let Ne=f?(t?`COUNTER`:`WEB`):t?l.type===`SCHEDULED`?`PHONE`:`COUNTER`:P.has(`table`)?`QR`:P.get(`source`)===`line`?`LINE`:`WEB`,Pe=amount;function Fe(e,t){d({items:l.items.flatMap((n,r)=>r===e?t>0?[{...n,quantity:Math.min(99,t)}]:[]:[n])})}function Ie(product,index=-1) {
+const [guideConfirmation,setGuideConfirmation] = (0,b.useState)(0);
+const [shopVisible,setShopVisible] = (0,b.useState)(()=>!document.hidden);
+(0,b.useEffect)(()=>{
+  const updateVisibility = ()=>setShopVisible(!document.hidden);
+  document.addEventListener(`visibilitychange`,updateVisibility);
+  return ()=>document.removeEventListener(`visibilitychange`,updateVisibility);
+},[]);
+function w(message) {
+  setGuideConfirmation(0);
+  setNotice(message);
+}
+let [h,g]=(0,b.useState)(`全部`),[_,v]=(0,b.useState)(``),[y,ee]=(0,b.useState)(null),[ne,setNotice]=(0,b.useState)(``),[re,D]=(0,b.useState)(!1),[ue,pe]=(0,b.useState)(null),[me,_e]=(0,b.useState)(``),[ve,ye]=(0,b.useState)(``),[j,xe]=(0,b.useState)(``),[Se,Ce]=(0,b.useState)(!1),we=(0,b.useRef)(!1),M=(0,b.useRef)(!1),N=A();(0,b.useEffect)(()=>{pe(null)},[i]),(0,b.useEffect)(()=>{N||Ce(!1)},[N]),(0,b.useEffect)(()=>{r&&u(e=>e.type===`SCHEDULED`?e:{...e,type:`SCHEDULED`,method:`MANUAL`})},[r]);let[Te,Ee]=(0,b.useState)(()=>Ye(s).orders),[De,Oe]=(0,b.useState)(``),[ke,Ae]=(0,b.useState)(``);(0,b.useEffect)(()=>{M.current=!0;let e=()=>Ee(Ye(s).orders),t=Ye(s);return t.legacy&&sessionStorage.setItem(s,JSON.stringify(t.orders)),window.addEventListener(Je,e),()=>{M.current=!1,window.removeEventListener(Je,e)}},[s]);function je(e,t){let n=Ye(s).orders,r=t?[...n,e]:n.filter(t=>t.key!==e.key);r.length?sessionStorage.setItem(s,JSON.stringify(r)):sessionStorage.removeItem(s),window.dispatchEvent(new Event(Je))}(0,b.useEffect)(()=>{sessionStorage.setItem(o,JSON.stringify(drafts))},[drafts,o]);let Ne=f?(t?`COUNTER`:`WEB`):t?l.type===`SCHEDULED`?`PHONE`:`COUNTER`:P.has(`table`)?`QR`:P.get(`source`)===`line`?`LINE`:`WEB`,Pe=amount;function Fe(e,t){d({items:l.items.flatMap((n,r)=>r===e?t>0?[{...n,quantity:Math.min(99,t)}]:[]:[n])})}function Ie(product,index=-1) {
   const row = index>=0 ? structuredClone(l.items[index]) : {
     product_id:product.id,price:product.price,quantity:1,
     options:product.profile===`HOT` ? {temperature:`熱`} :
@@ -407,17 +418,17 @@ const guideLaunches = (0,b.useRef)(new WeakSet());
         w(notice);
       });
       if (!added) return;
+      setGuideConfirmation(performance.now());
       if (!retailTab) {
         p(true);
         g(`全部`);
         v(``);
       }
       ee(null);
-      if (N) Ce(true);
+      Ce(false);
     });
     if (!added) return fail(message);
     guideLaunches.current.add(guide);
-    if (!N) requestAnimationFrame(()=>document.getElementById(`order-cart`)?.focus());
     return {ok:true};
   }
   window.addHongmaoGuideBean = addHongmaoGuideBean;
@@ -509,7 +520,12 @@ checkoutNotice&&(0,x.jsx)(`p`,{role:`status`,children:checkoutNotice}),
     }),
     (0,x.jsx)(`small`,{children:`僅記錄付款選擇，不會扣款或通知店家。`}),
     fieldErrors.payment && (0,x.jsx)(`small`,{role:`alert`,className:`checkout-error`,children:fieldErrors.payment})
-  ]}),!hasMachine&&(0,x.jsxs)(`label`,{children:[`整筆備註（選填）`,(0,x.jsx)(`textarea`,{maxLength:500,rows:2,value:l.note,onChange:e=>d({note:e.target.value})})]}),(0,x.jsxs)(`div`,{className:`line total`,children:[(0,x.jsx)(`b`,{children:`合計`}),(0,x.jsx)(`b`,{children:E(Pe)})]}),(0,x.jsx)(`button`,{className:`wide`,disabled:re||!!checkoutNotice||!l.items.length||amount<minimum||(tableMenu&&!tableSecondsLeft),onClick:ze,children:re?`送出中…`:hasMachine?`送出宅配申請`:`送出訂單`})]});return(0,x.jsxs)(x.Fragment,{children:[quickPreview&&(0,x.jsx)(`p`,{className:`quick-preview-label`,children:`點餐操作預覽 · 訂單與付款皆為模擬`}),t?(0,x.jsx)(le,{title:r?`AI 電話訂單`:`新增訂單`,description:r?`輸入電話內容，整理草稿後由店員核對送出。`:`選擇用餐方式與品項，再核對訂單。`}):(0,x.jsx)(`h1`,{className:`sr-only`,children:`烘貓菜單`}),(0,x.jsx)(he,{children:!(N&&Se)&&ne}),Te.length>0&&(0,x.jsxs)(`details`,{className:`panel order-mode`,children:[(0,x.jsxs)(`summary`,{children:[t?`待查核訂單（`:`待確認的訂單（`,Te.length,` 筆）`]}),(0,x.jsx)(`p`,{children:t?`可以繼續建立新訂單。查核舊單時會使用原本的識別碼。`:`如果上次送單後沒有看到訂單編號，可在這裡確認結果。`}),Te.map(t=>(0,x.jsxs)(`div`,{className:`line cartrow`,children:[(0,x.jsxs)(`span`,{children:[S[t.type],` · `,t.items.map(t=>e.find(e=>e.id===t.product_id)?.name||t.product_id).join(`、`)]}),(0,x.jsx)(k,{busy:De===t.key,disabled:re||!!De||(t.source===`QR`&&!tableSecondsLeft),onClick:()=>Be(t),children:t?`查核送單結果`:`確認送單結果`})]},t.key))]}),(0,x.jsx)(he,{children:ke}),(0,x.jsxs)(`div`,{className:`workspace`,children:[(0,x.jsxs)(`div`,{className:`product-area`,children:[(retailAvailable||tableMenu)&&(0,x.jsx)(`nav`,{className:`tabs catalog-tabs`,"aria-label":`商品分頁`,children:catalogNames.map((name,index)=>(0,x.jsxs)(`button`,{
+  ]}),!hasMachine&&(0,x.jsxs)(`label`,{children:[`整筆備註（選填）`,(0,x.jsx)(`textarea`,{maxLength:500,rows:2,value:l.note,onChange:e=>d({note:e.target.value})})]}),(0,x.jsxs)(`div`,{className:`line total`,children:[(0,x.jsx)(`b`,{children:`合計`}),(0,x.jsx)(`b`,{children:E(Pe)})]}),(0,x.jsx)(`button`,{className:`wide`,disabled:re||!!checkoutNotice||!l.items.length||amount<minimum||(tableMenu&&!tableSecondsLeft),onClick:ze,children:re?`送出中…`:hasMachine?`送出宅配申請`:`送出訂單`})]});return(0,x.jsxs)(x.Fragment,{children:[quickPreview&&(0,x.jsx)(`p`,{className:`quick-preview-label`,children:`點餐操作預覽 · 訂單與付款皆為模擬`}),t?(0,x.jsx)(le,{title:r?`AI 電話訂單`:`新增訂單`,description:r?`輸入電話內容，整理草稿後由店員核對送出。`:`選擇用餐方式與品項，再核對訂單。`}):(0,x.jsx)(`h1`,{className:`sr-only`,children:`烘貓菜單`}),(0,x.jsx)(he,{children:!(N&&Se)&&ne&&(guideConfirmation?(0,x.jsxs)(`span`,{
+  className:`guide-add-notice`,children:[
+    (0,x.jsx)(`span`,{children:ne}),
+    (0,x.jsx)(`span`,{className:`guide-add-pawprint`,"data-waiting":!shopVisible||undefined,"aria-hidden":true},guideConfirmation)
+  ]
+}):ne)}),Te.length>0&&(0,x.jsxs)(`details`,{className:`panel order-mode`,children:[(0,x.jsxs)(`summary`,{children:[t?`待查核訂單（`:`待確認的訂單（`,Te.length,` 筆）`]}),(0,x.jsx)(`p`,{children:t?`可以繼續建立新訂單。查核舊單時會使用原本的識別碼。`:`如果上次送單後沒有看到訂單編號，可在這裡確認結果。`}),Te.map(t=>(0,x.jsxs)(`div`,{className:`line cartrow`,children:[(0,x.jsxs)(`span`,{children:[S[t.type],` · `,t.items.map(t=>e.find(e=>e.id===t.product_id)?.name||t.product_id).join(`、`)]}),(0,x.jsx)(k,{busy:De===t.key,disabled:re||!!De||(t.source===`QR`&&!tableSecondsLeft),onClick:()=>Be(t),children:t?`查核送單結果`:`確認送單結果`})]},t.key))]}),(0,x.jsx)(he,{children:ke}),(0,x.jsxs)(`div`,{className:`workspace`,children:[(0,x.jsxs)(`div`,{className:`product-area`,children:[(retailAvailable||tableMenu)&&(0,x.jsx)(`nav`,{className:`tabs catalog-tabs`,"aria-label":`商品分頁`,children:catalogNames.map((name,index)=>(0,x.jsxs)(`button`,{
   type:`button`,disabled:re,"aria-pressed":Number(tableMenu ? retailTab : f)===index,onClick:()=>switchCatalog(name),
   children:[name,cartCounts[index]>0 && (0,x.jsx)(`span`,{className:`catalog-count`,children:` `+cartCounts[index]})]
 },name))}),r?(0,x.jsxs)(`section`,{className:`panel order-mode`,children:[r&&(0,x.jsxs)(`div`,{className:`ai-panel`,children:[(0,x.jsxs)(`div`,{className:`ai-title`,children:[(0,x.jsx)(O,{name:`phone`}),(0,x.jsxs)(`div`,{children:[(0,x.jsx)(`h2`,{children:`整理電話內容`}),(0,x.jsxs)(`small`,{children:[n===`LIVE_INTEGRATION`?`模型服務`:`規則模擬`,` · 預約外帶`]})]})]}),(0,x.jsxs)(`ol`,{className:`ai-steps`,children:[(0,x.jsx)(`li`,{"aria-current":ve?void 0:`step`,children:`輸入內容`}),(0,x.jsx)(`li`,{"aria-current":ve?`step`:void 0,children:`修正草稿`}),(0,x.jsx)(`li`,{children:`核對送出`})]}),(0,x.jsxs)(`label`,{children:[`電話內容`,(0,x.jsx)(`textarea`,{rows:5,value:me,onChange:e=>_e(e.target.value),placeholder:Qe})]}),(0,x.jsxs)(`details`,{className:`sample`,children:[(0,x.jsx)(`summary`,{children:`查看範例`}),(0,x.jsx)(`p`,{children:Qe}),(0,x.jsx)(k,{type:`button`,tone:`secondary`,onClick:()=>_e(Qe),children:`帶入範例`})]}),(0,x.jsx)(k,{busy:re,disabled:!me.trim(),onClick:Re,children:re?`整理中…`:`整理並取代草稿品項`}),j&&(0,x.jsxs)(`p`,{className:`error-state`,role:`alert`,children:[j,`。可直接在下方手動選擇品項。`]}),ve&&(0,x.jsxs)(`div`,{className:`draft-notice`,children:[(0,x.jsx)(`strong`,{children:`待核對的草稿`}),(0,x.jsx)(`p`,{children:ve}),(0,x.jsx)(`p`,{children:`請在購物車確認品項、規格與取餐時間，並補齊稱謂和電話。`})]})]})]}) : !t&&!f&&Ne===`QR`&&(0,x.jsxs)(`div`,{className:`fulfilment`,children:[(0,x.jsx)(O,{name:`qr`}),(0,x.jsxs)(`div`,{children:[(0,x.jsx)(`strong`,{children:S[l.type]}),(0,x.jsx)(`small`,{children:l.table+` 桌`})]})]}),(0,x.jsxs)(`div`,{className:`catalog-heading`,children:(0,x.jsx)(`h2`,{id:`menu-catalog`,tabIndex:-1,children:`商品分類`})}),(0,x.jsx)(We,{label:`商品分類`,values:[`全部`,...m],selected:h,onSelect:g}),
@@ -751,6 +767,38 @@ function Qe({reload:e}){let[t,n]=(0,b.useState)(`BEFORE`),[r,i]=(0,b.useState)(`
 .pickup-date-changed{animation:pickup-date-feedback .4s ease-out}
 .quick-order-cart .pickup-date-value small{color:var(--color-primary-hover);font-weight:650}
 @keyframes pickup-date-feedback{from{background:var(--color-primary-soft)}to{background:transparent}}
+
+.guide-add-notice {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+.guide-add-pawprint {
+  position: relative;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  margin-inline-start: auto;
+  color: #754d35;
+  rotate: -45deg;
+  opacity: .74;
+  background:
+    radial-gradient(ellipse 3px 3.7px at 17% 38%, currentColor 94%, transparent),
+    radial-gradient(ellipse 3.2px 4px at 50% 23%, currentColor 94%, transparent),
+    radial-gradient(ellipse 3px 3.7px at 83% 38%, currentColor 94%, transparent),
+    radial-gradient(ellipse 6.6px 5.5px at 51% 73%, currentColor 97%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide-add-pawprint { animation: guide-paw-stamp .96s both; }
+  .guide-add-pawprint[data-waiting] { animation-play-state: paused; }
+}
+@keyframes guide-paw-stamp {
+  0% { opacity: 0; transform: translateY(-11px) scale(1.36) rotate(-9deg); }
+  22% { opacity: .65; transform: translateY(-7px) scale(1.25) rotate(-6deg); }
+  45% { opacity: .92; transform: scale(1.12, .85); }
+  62% { opacity: .84; transform: scale(1.04); }
+  100% { opacity: .74; transform: none; }
+}
 </style>
   </head>
   <body>
